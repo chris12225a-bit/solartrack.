@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolarTrack - Monitoreo de Energía Solar</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <div class="max-w-5xl mx-auto p-6">
+    <h1 class="text-3xl font-bold text-center text-blue-700 mb-6">
+      SolarTrack ☀️ - Monitoreo de Energía Solar
+    </h1>
+
+    <!-- Formulario -->
+    <div class="bg-white p-6 rounded-2xl shadow mb-6">
+      <h2 class="text-xl font-semibold mb-4">Registrar datos</h2>
+      <form id="dataForm" class="grid grid-cols-2 gap-4">
+        <input type="date" id="date" class="border p-2 rounded" required />
+        <input type="number" id="generated" step="0.1" placeholder="Energía generada (kWh)" class="border p-2 rounded" required />
+        <input type="number" id="consumed" step="0.1" placeholder="Energía consumida (kWh)" class="border p-2 rounded" required />
+        <input type="number" id="price" step="0.01" placeholder="Precio kWh red eléctrica (S/)" class="border p-2 rounded" required />
+        <button type="submit" class="col-span-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded">
+          Agregar registro
+        </button>
+      </form>
+    </div>
+
+    <!-- Tabla -->
+    <div class="bg-white p-6 rounded-2xl shadow mb-6">
+      <h2 class="text-xl font-semibold mb-4">Historial de registros</h2>
+      <table class="w-full border-collapse">
+        <thead>
+          <tr class="bg-blue-100">
+            <th class="border px-2 py-1">Fecha</th>
+            <th class="border px-2 py-1">Generada (kWh)</th>
+            <th class="border px-2 py-1">Consumida (kWh)</th>
+            <th class="border px-2 py-1">Ahorro (S/)</th>
+          </tr>
+        </thead>
+        <tbody id="dataTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Resumen -->
+    <div class="bg-blue-50 p-6 rounded-2xl shadow mb-6">
+      <h2 class="text-xl font-semibold mb-4">Resumen mensual</h2>
+      <p><strong>Total generado:</strong> <span id="totalGenerated">0 kWh</span></p>
+      <p><strong>Total consumido:</strong> <span id="totalConsumed">0 kWh</span></p>
+      <p><strong>Ahorro estimado:</strong> <span id="totalSavings">S/ 0.00</span></p>
+    </div>
+
+    <!-- Gráfico -->
+    <div class="bg-white p-6 rounded-2xl shadow mb-6">
+      <h2 class="text-xl font-semibold mb-4">Gráfico de energía</h2>
+      <canvas id="energyChart"></canvas>
+    </div>
+
+    <!-- Botones de acción -->
+    <div class="flex gap-4">
+      <button id="exportExcel" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">
+        Exportar a Excel/CSV
+      </button>
+      <button id="clearData" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">
+        Borrar todos los registros
+      </button>
+    </div>
+  </div>
+
+  <script>
+    let data = JSON.parse(localStorage.getItem("solarData")) || [];
+
+    const ctx = document.getElementById("energyChart").getContext("2d");
+    const myChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: data.map(d => d.date),
+        datasets: [
+          {
+            label: "Generada (kWh)",
+            data: data.map(d => d.generated),
+            borderColor: "rgb(34, 197, 94)",
+            backgroundColor: "rgba(34, 197, 94, 0.2)",
+            fill: true,
+          },
+          {
+            label: "Consumida (kWh)",
+            data: data.map(d => d.consumed),
+            borderColor: "rgb(59, 130, 246)",
+            backgroundColor: "rgba(59, 130, 246, 0.2)",
+            fill: true,
+          }
+        ]
+      }
+    });
+
+    function updateTable() {
+      const table = document.getElementById("dataTable");
+      table.innerHTML = "";
+      let totalGenerated = 0, totalConsumed = 0, totalSavings = 0;
+
+      data.forEach(d => {
+        const row = `<tr>
+          <td class="border px-2 py-1">${d.date}</td>
+          <td class="border px-2 py-1">${d.generated}</td>
+          <td class="border px-2 py-1">${d.consumed}</td>
+          <td class="border px-2 py-1">S/ ${d.savings.toFixed(2)}</td>
+        </tr>`;
+        table.innerHTML += row;
+
+        totalGenerated += d.generated;
+        totalConsumed += d.consumed;
+        totalSavings += d.savings;
+      });
+
+      document.getElementById("totalGenerated").textContent = totalGenerated + " kWh";
+      document.getElementById("totalConsumed").textContent = totalConsumed + " kWh";
+      document.getElementById("totalSavings").textContent = "S/ " + totalSavings.toFixed(2);
+
+      localStorage.setItem("solarData", JSON.stringify(data));
+      myChart.data.labels = data.map(d => d.date);
+      myChart.data.datasets[0].data = data.map(d => d.generated);
+      myChart.data.datasets[1].data = data.map(d => d.consumed);
+      myChart.update();
+    }
+
+    document.getElementById("dataForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const date = document.getElementById("date").value;
+      const generated = parseFloat(document.getElementById("generated").value);
+      const consumed = parseFloat(document.getElementById("consumed").value);
+      const price = parseFloat(document.getElementById("price").value);
+      const savings = generated * price;
+
+      data.push({ date, generated, consumed, price, savings });
+      updateTable();
+      e.target.reset();
+    });
+
+    document.getElementById("exportExcel").addEventListener("click", () => {
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Datos");
+      XLSX.writeFile(wb, "SolarTrack.xlsx");
+    });
+
+    // Botón para borrar todos los registros
+    document.getElementById("clearData").addEventListener("click", function() {
+      if (confirm("¿Seguro que deseas borrar todos los registros?")) {
+        localStorage.removeItem("solarData");
+        data = [];
+        updateTable();
+        alert("Todos los registros fueron eliminados.");
+      }
+    });
+
+    updateTable();
+  </script>
+</body>
+</html>
